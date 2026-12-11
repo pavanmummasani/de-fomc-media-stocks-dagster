@@ -1,0 +1,7 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_commit: v0.2.5
+_src_path: gh:pavanmummasani/de-python-template
+github_owner: pavanmummasani
+package_name: de_fomc_media_stocks_dagster
+project_name: de-fomc-media-stocks-dagster
+python_version: '3.12'
