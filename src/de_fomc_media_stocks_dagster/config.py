@@ -1,8 +1,9 @@
 """Typed settings read from environment variables and a local ``.env`` file.
 
 Environment variables win over ``.env``. Field names are case-insensitive,
-so ``log_level`` reads ``LOG_LEVEL``. Put secrets in ``SecretStr`` fields so
-they never print in logs or tracebacks.
+so ``log_level`` reads ``LOG_LEVEL``. Values of ``app_env`` and
+``log_level`` are case-insensitive too (``PROD``, ``debug``). Put secrets
+in ``SecretStr`` fields so they never print in logs or tracebacks.
 
 ``.env`` is read from the current working directory, so run commands from
 the project root. Deployed jobs should set environment variables instead.
@@ -22,6 +23,10 @@ def _upper(value: object) -> object:
     return value.upper() if isinstance(value, str) else value
 
 
+def _lower(value: object) -> object:
+    return value.lower() if isinstance(value, str) else value
+
+
 class Settings(BaseSettings):
     """Project settings. Mirror every field in ``.env.example``."""
 
@@ -31,7 +36,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_env: Literal["dev", "prod"] = "dev"
+    app_env: Annotated[Literal["dev", "prod"], BeforeValidator(_lower)] = "dev"
     log_level: Annotated[LogLevel, BeforeValidator(_upper)] = "INFO"
 
 

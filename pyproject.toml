@@ -51,7 +51,7 @@ check.sequence = ["lint", "types", "test", "review"]
 [tool.pytest]
 minversion = "9.0"
 # Integration tests are skipped by default; a later `-m integration` overrides this.
-addopts = ["-ra", "--showlocals", "-m", "not integration"]
+addopts = ["-ra", "-m", "not integration"]
 strict = true
 filterwarnings = [
   "error",
