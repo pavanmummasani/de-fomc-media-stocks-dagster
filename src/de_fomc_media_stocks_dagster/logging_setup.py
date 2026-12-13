@@ -14,3 +14,7 @@ LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 def configure_logging(level: LogLevel = "INFO") -> None:
     """Send log records at ``level`` and above to stderr."""
     logging.basicConfig(level=level, format=LOG_FORMAT, force=True)
+    # At DEBUG urllib3 logs full URLs, and FRED takes its key in the URL.
+    logging.getLogger("urllib3").setLevel(logging.INFO)
+    # dlt looks for a Databricks login on every load; it logs each attempt.
+    logging.getLogger("databricks.sdk").setLevel(logging.WARNING)
