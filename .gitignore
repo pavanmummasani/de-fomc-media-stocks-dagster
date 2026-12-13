@@ -2,6 +2,10 @@
 .env
 .env.*
 !.env.example
+.dlt/secrets.toml
+
+# Dagster's temporary home when DAGSTER_HOME is not set
+.tmp_dagster_home_*/
 
 # Downloaded data never goes in git. Keep local data under /data at the root.
 /data/

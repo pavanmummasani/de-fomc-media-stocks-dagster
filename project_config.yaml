@@ -1,0 +1,43 @@
+# Non-secret project settings, versioned and reviewed in pull requests.
+# Loaded by src/de_fomc_media_stocks_dagster/config.py. Environment variables
+# and .env override these values; secrets never go here (decision record 0002).
+# Unknown keys are rejected, so a typo fails loudly. Quote symbols that YAML
+# reads as booleans or numbers, e.g. symbol: "ON".
+
+# First day of price and rate history to load.
+start_date: 2020-01-01
+
+# Use the current symbol: after a rename Tiingo serves the whole history under
+# the new one and nothing under the old one.
+# active_from / active_until: first and last trading day to load.
+# Leave both out for securities that traded the whole period.
+tickers:
+  - symbol: DIS
+  - symbol: NFLX # 10-for-1 split, split-adjusted from 2025-11-17
+  - symbol: CMCSA
+  - symbol: ROKU
+    active_until: 2026-11-06 # bought by Fox for cash and FOXA shares
+  - symbol: SPOT
+  - symbol: FOXA # owns Roku since 2026-11-06
+  - symbol: PARAA # Paramount Global class A; Tiingo has no class B (PARA) history
+    active_until: 2025-08-06 # merged into Paramount Skydance
+  - symbol: SKYD # Skydance; traded as PSKY until 2026-10-05
+    active_from: 2025-08-07 # Skydance and Paramount Global merged
+  - symbol: WBD
+    active_until: 2026-10-05 # bought by Paramount Skydance for cash
+  - symbol: VSNT
+    active_from: 2026-01-05 # Versant, spun off from CMCSA
+  - symbol: SPY
+    benchmark: true
+  - symbol: XLC
+    benchmark: true
+
+# FRED series IDs: effective rate (daily, monthly), 10-year Treasury, CPI.
+fred_series:
+  - DFF
+  - FEDFUNDS
+  - DGS10
+  - CPIAUCSL
+
+# Unity Catalog catalog for the raw tables; Free Edition creates "workspace".
+databricks_catalog: workspace

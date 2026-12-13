@@ -11,3 +11,11 @@ class ProjectError(Exception):
 
 class ConfigError(ProjectError):
     """Settings are missing or invalid."""
+
+
+class SourceError(ProjectError):
+    """A source API request failed or returned an unexpected response."""
+
+
+class RateLimitError(SourceError):
+    """The API's request limit is used up; a quick retry cannot succeed."""

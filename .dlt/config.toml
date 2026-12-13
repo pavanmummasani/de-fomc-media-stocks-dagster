@@ -1,0 +1,3 @@
+# dlt settings. Credentials go in .env, never here or in .dlt/secrets.toml.
+[runtime]
+dlthub_telemetry = false
