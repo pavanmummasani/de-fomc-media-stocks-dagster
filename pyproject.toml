@@ -14,6 +14,7 @@ requires-python = ">=3.12"
 dependencies = [
   "dagster>=1.13.33",
   "dagster-dlt>=0.29.33",
+  "databricks-sdk>=0.175",
   "dlt[databricks,parquet]>=1.33.0",
   "pydantic-settings>=2.16",
   "pyyaml>=6",

@@ -135,6 +135,7 @@ class Settings(BaseSettings):
     databricks_http_path: str | None = None
     databricks_token: SecretStr | None = None
     databricks_catalog: str = "workspace"
+    databricks_job_name: str = "de_fomc_media_stocks_databricks_job"
 
     @model_validator(mode="after")
     def _unique_symbols(self) -> Self:
@@ -217,6 +218,15 @@ def require_secret(value: SecretStr | None, name: str) -> str:
         msg = f"{name} is not set; add it to .env"
         raise ConfigError(msg)
     return value.get_secret_value()
+
+
+def require_databricks_login(settings: Settings) -> tuple[str, str]:
+    """Return the workspace host and token, or raise ``ConfigError``."""
+    if settings.databricks_host is None:
+        msg = "DATABRICKS_HOST is not set; add it to .env"
+        raise ConfigError(msg)
+    token = require_secret(settings.databricks_token, "DATABRICKS_TOKEN")
+    return settings.databricks_host, token
 
 
 @cache

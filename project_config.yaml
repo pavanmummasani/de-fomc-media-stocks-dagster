@@ -41,3 +41,7 @@ fred_series:
 
 # Unity Catalog catalog for the raw tables; Free Edition creates "workspace".
 databricks_catalog: workspace
+
+# Job in de-fomc-media-stocks-databricks that builds the gold tables. Leave out
+# the "[dev <user>]" prefix that a dev deploy adds.
+databricks_job_name: de_fomc_media_stocks_databricks_job

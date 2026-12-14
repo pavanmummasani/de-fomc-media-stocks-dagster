@@ -17,5 +17,9 @@ class SourceError(ProjectError):
     """A source API request failed or returned an unexpected response."""
 
 
+class JobError(ProjectError):
+    """The Databricks job was not found, failed or ran too long."""
+
+
 class RateLimitError(SourceError):
     """The API's request limit is used up; a quick retry cannot succeed."""

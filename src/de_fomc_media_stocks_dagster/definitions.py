@@ -1,4 +1,4 @@
-"""Dagster definitions: raw FRED and Tiingo tables, loaded by dlt.
+"""Dagster definitions: dlt loads the raw tables, then Databricks builds gold.
 
 Run ``uv run poe dev`` from the repo root. Settings are read when this
 module loads, so an invalid ``project_config.yaml`` stops the code location.
@@ -17,14 +17,15 @@ from dlt.common.destination import Destination
 from dlt.extract import DltSource
 from dlt.pipeline.exceptions import PipelineStepFailed
 
-from .config import Settings, get_settings, require_secret
-from .errors import ConfigError, RateLimitError
+from .config import Settings, get_settings, require_databricks_login
+from .databricks_job import find_job, run_job, workspace_client
+from .errors import ConfigError, JobError, RateLimitError
 from .logging_setup import configure_logging
 from .sources.fred import fred_source
 from .sources.tiingo import MARKET_TIMEZONE, market_today, tiingo_source
 
 # Tiingo publishes closes by about 17:30 New York time and corrects until 20:00.
-INGEST_CRON = "30 20 * * 1-5"
+LOAD_AND_BUILD_CRON = "30 20 * * 1-5"
 FRESHNESS = dg.FreshnessPolicy.cron(
     deadline_cron="0 22 * * 1-5",
     lower_bound_delta=timedelta(hours=2),
@@ -78,11 +79,10 @@ def require_databricks(settings: Settings, destination: Destination[Any, Any]) -
     """Raise ``ConfigError`` if a value Databricks needs is not set."""
     if destination.destination_name != "databricks":
         return
-    require_secret(settings.databricks_token, "DATABRICKS_TOKEN")
-    for name in ("databricks_host", "databricks_http_path"):
-        if getattr(settings, name) is None:
-            msg = f"{name.upper()} is not set; add it to .env"
-            raise ConfigError(msg)
+    require_databricks_login(settings)
+    if settings.databricks_http_path is None:
+        msg = "DATABRICKS_HTTP_PATH is not set; add it to .env"
+        raise ConfigError(msg)
 
 
 def find_rate_limit(exc: BaseException | None) -> RateLimitError | None:
@@ -103,14 +103,17 @@ def raw_pipeline(
 
 
 def raw_assets(
-    source: DltSource, settings: Settings, destination: Destination[Any, Any]
+    step: str,
+    source: DltSource,
+    settings: Settings,
+    destination: Destination[Any, Any],
 ) -> dg.AssetsDefinition:
-    """One Dagster asset per table of ``source``."""
+    """One Dagster asset per table of ``source``, loaded by the step ``step``."""
 
     @dlt_assets(
         dlt_source=source,
         dlt_pipeline=raw_pipeline(source.name, settings, destination),
-        name=f"raw_{source.name}",
+        name=step,
         dagster_dlt_translator=RawTranslator(),
     )
     def _assets(
@@ -164,27 +167,68 @@ def build_assets(
 ) -> list[dg.AssetsDefinition]:
     """Build the raw assets; tests pass a DuckDB ``destination``."""
     return [
-        raw_assets(source, settings, destination)
-        for source in (fred_source(settings), tiingo_source(settings))
+        raw_assets(step, source, settings, destination)
+        for step, source in (
+            ("load_fred_rates", fred_source(settings)),
+            ("load_tiingo_prices", tiingo_source(settings)),
+        )
     ]
+
+
+def gold_asset(
+    settings: Settings, raw: list[dg.AssetsDefinition]
+) -> dg.AssetsDefinition:
+    """Gold tables, built by the Databricks job once every raw load succeeded."""
+
+    # multi_asset, because asset can't name its step.
+    @dg.multi_asset(
+        name="run_databricks_transform",
+        specs=[
+            dg.AssetSpec(
+                ["gold", "fomc_media_stocks"],
+                deps=raw,
+                group_name="gold",
+                kinds={"databricks"},
+                freshness_policy=FRESHNESS,
+                description="Silver and gold tables, built by the Databricks job.",
+            )
+        ],
+    )
+    def _gold(context: dg.AssetExecutionContext) -> dg.MaterializeResult[None]:
+        client = workspace_client(settings)
+        try:
+            run = run_job(client, find_job(client, settings), context.run.run_id)
+        except JobError as exc:
+            # The pipeline already retries by itself.
+            raise dg.Failure(str(exc), allow_retries=False) from exc
+        return dg.MaterializeResult(
+            metadata={
+                "run_id": run.run_id,
+                "duration_seconds": (run.run_duration or 0) / 1000,
+                "run_page": dg.MetadataValue.url(run.run_page_url or ""),
+            }
+        )
+
+    return _gold
 
 
 def build_definitions(settings: Settings) -> dg.Definitions:
     """Build all definitions, loading into Databricks."""
-    ingest_job = dg.define_asset_job(
-        "ingest_raw",
-        selection=dg.AssetSelection.groups("raw"),
+    load_and_build_job = dg.define_asset_job(
+        "fomc_media_stocks_weekday_load_and_build",
+        selection=dg.AssetSelection.groups("raw", "gold"),
         op_retry_policy=dg.RetryPolicy(max_retries=2, delay=60),
     )
     destination = databricks_destination(settings)
+    raw = build_assets(settings, destination)
     return dg.Definitions(
-        assets=build_assets(settings, destination),
+        assets=[*raw, gold_asset(settings, raw)],
         asset_checks=[prices_current_check(settings, destination)],
-        jobs=[ingest_job],
+        jobs=[load_and_build_job],
         schedules=[
             dg.ScheduleDefinition(
-                job=ingest_job,
-                cron_schedule=INGEST_CRON,
+                job=load_and_build_job,
+                cron_schedule=LOAD_AND_BUILD_CRON,
                 execution_timezone=MARKET_TIMEZONE,
             )
         ],

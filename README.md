@@ -3,18 +3,26 @@
 [![CI](https://github.com/pavanmummasani/de-fomc-media-stocks-dagster/actions/workflows/ci.yml/badge.svg)](https://github.com/pavanmummasani/de-fomc-media-stocks-dagster/actions/workflows/ci.yml)
 
 How did entertainment stocks perform around Federal Reserve rate decisions
-from 2020 to today? This repo ingests the raw data: dlt loads interest rates
-and stock prices into Databricks, and Dagster schedules and monitors it.
+from 2020 to today? Every weekday, Dagster loads interest rates and stock
+prices into Databricks with dlt, then starts the Databricks job that builds the
+gold tables and waits for its result. The job lives in
+[de-fomc-media-stocks-databricks](https://github.com/pavanmummasani/de-fomc-media-stocks-databricks).
 
 ```mermaid
 flowchart LR
     FRED[FRED API] --> dlt
     Tiingo[Tiingo API] --> dlt
     subgraph Dagster
-        dlt[dlt assets]
+        dlt[raw assets]
+        job[gold asset]
+        dlt --> job
     end
     dlt --> fred[(dev_raw_fred.observations)]
     dlt --> tiingo[(dev_raw_tiingo.daily_prices)]
+    job -->|starts| pipeline[Databricks job]
+    fred --> pipeline
+    tiingo --> pipeline
+    pipeline --> gold[(silver and gold tables)]
 ```
 
 | Table | One row per | Load |
@@ -35,10 +43,15 @@ uv run poe check
 uv run poe dev                # Dagster UI on http://localhost:3000
 ```
 
+Deploy the Databricks repo once before the first run, with
+`databricks bundle deploy`. Dagster finds the job by name: `APP_ENV=dev` uses
+the `[dev <user>]` copy and `APP_ENV=prod` the one without a prefix.
+
 In the UI, open **Assets** and choose **Materialize all** for the first load.
-The `ingest_raw` job has a weekday schedule for 20:30 New York time; turn it
-on under **Automation**. It runs only while `poe dev` is running. A missed
-day needs no backfill, because the next run continues from the last load.
+The `fomc_media_stocks_weekday_load_and_build` job has a weekday schedule for
+20:30 New York time; turn it on under **Automation**. It runs only while
+`poe dev` is running. A missed day needs no backfill, because the next run
+continues from the last load.
 
 ## Repository setup (once, on GitHub)
 
@@ -49,6 +62,18 @@ Under **Settings**:
 2. **Branches:** protect `main`. Require a pull request and the
    `Lint, types, tests, repo-review` and `Secret scan (TruffleHog)` checks,
    and block force-pushes.
+
+## When something fails
+
+| What failed | What happens |
+| ----------- | ------------ |
+| One ticker or rate series | Its source loads nothing and the Databricks job does not start. Gold keeps its last data; the next run catches up |
+| `prices_are_current` | Only the check turns red. The Databricks job still runs, because one old ticker should not stop the others |
+| The Databricks job | The gold asset fails with the run's message and a link. Dagster does not start it again, because the pipeline has its own retries |
+| The Databricks job takes over 20 minutes, Dagster loses the connection, or you stop the Dagster run | Dagster cancels the Databricks run |
+
+After fixing a Databricks problem, materialize only the gold asset. That sends
+no requests to FRED or Tiingo.
 
 ## Everyday commands
 
@@ -66,7 +91,7 @@ Under **Settings**:
 
 | Where                 | What                                        | In git |
 | --------------------- | ------------------------------------------- | ------ |
-| `project_config.yaml` | Tickers, start date, FRED series            | yes    |
+| `project_config.yaml` | Tickers, start date, FRED series, Databricks job name | yes    |
 | `.env`                | Secrets and per-environment values          | no     |
 | Environment variables | Overrides for either, for one-off runs      | no     |
 
@@ -81,6 +106,7 @@ project_config.yaml  non-secret project settings (reviewed in PRs)
 src/de_fomc_media_stocks_dagster/
   config.py          typed settings from env vars, .env and project_config.yaml
   definitions.py     Dagster assets, job, schedule and freshness policy
+  databricks_job.py  finds, starts and waits for the Databricks job
   sources/           dlt sources: fred.py, tiingo.py
   errors.py          ProjectError base class and subclasses
   logging_setup.py   configure_logging() for entry points
@@ -116,6 +142,7 @@ Record each significant choice, and every departure from a standard, in
 | [0002](docs/decisions/0002-project-config-yaml.md) | Non-secret settings in `project_config.yaml` |
 | [0003](docs/decisions/0003-dlt-for-ingestion.md) | dlt for ingestion |
 | [0004](docs/decisions/0004-tickers-and-corporate-actions.md) | Tickers and corporate actions |
+| [0005](docs/decisions/0005-databricks-sdk-to-start-the-job.md) | databricks-sdk to start the Databricks job |
 
 ## Updating from the template
 
