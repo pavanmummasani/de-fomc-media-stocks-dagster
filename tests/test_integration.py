@@ -1,4 +1,4 @@
-"""Load a few real days from FRED and Tiingo into Databricks.
+"""Load a few real days from FRED and Tiingo into Databricks, and FOMC texts.
 
 Run with ``uv run poe test-integration`` from the repo root, with ``.env``
 filled in. Writes to ``test_raw_*`` schemas and drops them afterwards.
@@ -17,6 +17,7 @@ from de_fomc_media_stocks_dagster.config import Settings, Ticker, get_settings
 from de_fomc_media_stocks_dagster.definitions import (
     build_assets,
     databricks_destination,
+    text_assets,
 )
 
 pytestmark = pytest.mark.integration
@@ -73,3 +74,22 @@ def test_real_load_into_databricks(
             )
         assert rows
         assert rows[0][0] > 0
+
+
+def test_fed_pages_still_have_the_expected_layout(
+    settings: Settings, tmp_path: Path
+) -> None:
+    """Read the last few real documents, into DuckDB."""
+    start = datetime.now(UTC).date() - timedelta(days=120)
+    destination = dlt.destinations.duckdb(str(tmp_path / "test.duckdb"))
+    texts = text_assets(settings.model_copy(update={"start_date": start}), destination)
+    result = dg.materialize([texts], resources={"dlt_resource": DagsterDltResource()})
+    assert result.success
+    pipeline = dlt.pipeline(
+        "fomc_check", dataset_name="test_raw_fomc", destination=destination
+    )
+    with pipeline.sql_client() as client:
+        rows = client.execute_sql(
+            "SELECT DISTINCT document_type FROM documents ORDER BY 1"
+        )
+    assert rows == [("minutes",), ("statement",)]
