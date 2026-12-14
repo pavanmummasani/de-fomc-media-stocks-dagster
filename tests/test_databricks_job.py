@@ -32,7 +32,7 @@ from de_fomc_media_stocks_dagster.errors import ConfigError, JobError
 
 pytestmark = pytest.mark.usefixtures("isolated_settings")
 
-NAME = "de_fomc_media_stocks_databricks_job"
+NAME = "fomc_media_stocks_transform_prices_and_rates"
 DEV_NAME = f"[dev someone] {NAME}"
 
 
