@@ -118,7 +118,7 @@ def add_rates(api: responses.RequestsMock, observations: dict[str, str]) -> None
 def test_repo_definitions_load() -> None:
     dg.Definitions.validate_loadable(defs)
     keys = {spec.key.to_user_string() for spec in defs.resolve_all_asset_specs()}
-    assert keys == {FRED_ASSET, TIINGO_ASSET}
+    assert keys == {FRED_ASSET, TIINGO_ASSET, "gold/fomc_media_stocks"}
 
 
 def test_fred_revision_replaces_the_old_value(

@@ -880,6 +880,7 @@ source = { editable = "." }
 dependencies = [
     { name = "dagster" },
     { name = "dagster-dlt" },
+    { name = "databricks-sdk" },
     { name = "dlt", extra = ["databricks", "parquet"] },
     { name = "pydantic-settings" },
     { name = "pyyaml" },
@@ -904,6 +905,7 @@ dev = [
 requires-dist = [
     { name = "dagster", specifier = ">=1.13.33" },
     { name = "dagster-dlt", specifier = ">=0.29.33" },
+    { name = "databricks-sdk", specifier = ">=0.175" },
     { name = "dlt", extras = ["databricks", "parquet"], specifier = ">=1.33.0" },
     { name = "pydantic-settings", specifier = ">=2.16" },
     { name = "pyyaml", specifier = ">=6" },
