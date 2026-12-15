@@ -21,11 +21,13 @@ from .config import Settings, get_settings, require_databricks_login
 from .databricks_job import find_job, run_job, workspace_client
 from .errors import ConfigError, JobError, RateLimitError
 from .logging_setup import configure_logging
+from .sources.fomc import fomc_source
 from .sources.fred import fred_source
 from .sources.tiingo import MARKET_TIMEZONE, market_today, tiingo_source
 
 # Tiingo publishes closes by about 17:30 New York time and corrects until 20:00.
 LOAD_AND_BUILD_CRON = "30 20 * * 1-5"
+LOAD_TEXTS_CRON = "0 20 * * 1-5"
 FRESHNESS = dg.FreshnessPolicy.cron(
     deadline_cron="0 22 * * 1-5",
     lower_bound_delta=timedelta(hours=2),
@@ -39,6 +41,10 @@ NOT_SET = "not-set"
 class RawTranslator(DagsterDltTranslator):
     """Name assets ``raw/<source>/<table>`` and give them a freshness policy."""
 
+    def __init__(self, group: str) -> None:
+        super().__init__()
+        self.group = group
+
     def get_asset_spec(self, data: DltResourceTranslatorData) -> dg.AssetSpec:
         """Return the spec for one dlt resource."""
         resource = data.resource
@@ -48,7 +54,7 @@ class RawTranslator(DagsterDltTranslator):
             .replace_attributes(
                 key=["raw", resource.source_name, resource.name],
                 deps=[],
-                group_name="raw",
+                group_name=self.group,
                 freshness_policy=FRESHNESS,
             )
         )
@@ -107,6 +113,7 @@ def raw_assets(
     source: DltSource,
     settings: Settings,
     destination: Destination[Any, Any],
+    group: str = "raw",
 ) -> dg.AssetsDefinition:
     """One Dagster asset per table of ``source``, loaded by the step ``step``."""
 
@@ -114,7 +121,7 @@ def raw_assets(
         dlt_source=source,
         dlt_pipeline=raw_pipeline(source.name, settings, destination),
         name=step,
-        dagster_dlt_translator=RawTranslator(),
+        dagster_dlt_translator=RawTranslator(group),
     )
     def _assets(
         context: dg.AssetExecutionContext, dlt_resource: DagsterDltResource
@@ -175,6 +182,19 @@ def build_assets(
     ]
 
 
+def text_assets(
+    settings: Settings, destination: Destination[Any, Any]
+) -> dg.AssetsDefinition:
+    """FOMC texts. A separate group and job, so a failure never stops the prices."""
+    return raw_assets(
+        "load_fomc_texts",
+        fomc_source(settings),
+        settings,
+        destination,
+        group="fomc_texts",
+    )
+
+
 def gold_asset(
     settings: Settings, raw: list[dg.AssetsDefinition]
 ) -> dg.AssetsDefinition:
@@ -219,17 +239,24 @@ def build_definitions(settings: Settings) -> dg.Definitions:
         selection=dg.AssetSelection.groups("raw", "gold"),
         op_retry_policy=dg.RetryPolicy(max_retries=2, delay=60),
     )
+    load_texts_job = dg.define_asset_job(
+        "fomc_media_stocks_weekday_load_fomc_texts",
+        selection=dg.AssetSelection.groups("fomc_texts"),
+        op_retry_policy=dg.RetryPolicy(max_retries=2, delay=60),
+    )
     destination = databricks_destination(settings)
     raw = build_assets(settings, destination)
     return dg.Definitions(
-        assets=[*raw, gold_asset(settings, raw)],
+        assets=[*raw, gold_asset(settings, raw), text_assets(settings, destination)],
         asset_checks=[prices_current_check(settings, destination)],
-        jobs=[load_and_build_job],
+        jobs=[load_and_build_job, load_texts_job],
         schedules=[
             dg.ScheduleDefinition(
-                job=load_and_build_job,
-                cron_schedule=LOAD_AND_BUILD_CRON,
-                execution_timezone=MARKET_TIMEZONE,
+                job=job, cron_schedule=cron, execution_timezone=MARKET_TIMEZONE
+            )
+            for job, cron in (
+                (load_and_build_job, LOAD_AND_BUILD_CRON),
+                (load_texts_job, LOAD_TEXTS_CRON),
             )
         ],
         resources={"dlt_resource": DagsterDltResource()},

@@ -12,6 +12,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
+  "beautifulsoup4>=4.14",
   "dagster>=1.13.33",
   "dagster-dlt>=0.29.33",
   "databricks-sdk>=0.175",
@@ -53,6 +54,8 @@ code_location_target_module = "de_fomc_media_stocks_dagster.definitions"
 [tool.poe.tasks]
 dev.help = "Dagster UI and scheduler on http://localhost:3000"
 dev.cmd = "dg dev"
+compare-tone.help = "Measure the word rules for FOMC tone on sentences labelled by researchers"
+compare-tone.cmd = "python -m de_fomc_media_stocks_dagster.tone"
 lint.help = "Pre-commit hooks on all files (mypy runs in its own task)"
 lint.cmd = "pre-commit run --all-files --show-diff-on-failure"
 lint.env = { SKIP = "mypy" }

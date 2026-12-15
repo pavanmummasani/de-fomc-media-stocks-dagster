@@ -118,7 +118,18 @@ def add_rates(api: responses.RequestsMock, observations: dict[str, str]) -> None
 def test_repo_definitions_load() -> None:
     dg.Definitions.validate_loadable(defs)
     keys = {spec.key.to_user_string() for spec in defs.resolve_all_asset_specs()}
-    assert keys == {FRED_ASSET, TIINGO_ASSET, "gold/fomc_media_stocks"}
+    assert keys == {
+        FRED_ASSET,
+        TIINGO_ASSET,
+        "raw/fomc/documents",
+        "gold/fomc_media_stocks",
+    }
+    # A failed text load must not stop the prices, so the texts have their own job.
+    texts = dg.AssetKey(["raw", "fomc", "documents"])
+    price_job = defs.resolve_job_def("fomc_media_stocks_weekday_load_and_build")
+    text_job = defs.resolve_job_def("fomc_media_stocks_weekday_load_fomc_texts")
+    assert texts not in price_job.asset_layer.executable_asset_keys
+    assert text_job.asset_layer.executable_asset_keys == {texts}
 
 
 def test_fred_revision_replaces_the_old_value(
