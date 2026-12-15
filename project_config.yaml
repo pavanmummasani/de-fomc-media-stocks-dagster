@@ -44,4 +44,4 @@ databricks_catalog: workspace
 
 # Job in de-fomc-media-stocks-databricks that builds the gold tables. Leave out
 # the "[dev <user>]" prefix that a dev deploy adds.
-databricks_job_name: fomc_media_stocks_transform_prices_and_rates
+databricks_job_name: fomc_media_stocks_transform_prices_rates_and_tone

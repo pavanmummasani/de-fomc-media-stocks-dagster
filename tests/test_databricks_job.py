@@ -32,7 +32,7 @@ from de_fomc_media_stocks_dagster.errors import ConfigError, JobError
 
 pytestmark = pytest.mark.usefixtures("isolated_settings")
 
-NAME = "fomc_media_stocks_transform_prices_and_rates"
+NAME = "fomc_media_stocks_transform_prices_rates_and_tone"
 DEV_NAME = f"[dev someone] {NAME}"
 
 
@@ -250,11 +250,15 @@ def test_weekday_job_runs_gold_after_both_loads() -> None:
     assert graph.get(gold).parent_keys == {
         dg.AssetKey(["raw", "fred", "observations"]),
         dg.AssetKey(["raw", "tiingo", "daily_prices"]),
+        dg.AssetKey(["raw", "fomc", "documents"]),
     }
     job = defs.resolve_job_def("fomc_media_stocks_weekday_load_and_build")
     assert gold in job.asset_layer.selected_asset_keys
-    assert {node.name for node in job.nodes} >= {
+    steps = {node.name for node in job.nodes}
+    assert steps >= {
         "load_fred_rates",
         "load_tiingo_prices",
         "run_databricks_transform",
     }
+    # The texts are only lineage: their load runs in its own job.
+    assert "load_fomc_texts" not in steps

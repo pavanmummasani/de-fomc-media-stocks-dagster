@@ -196,9 +196,13 @@ def text_assets(
 
 
 def gold_asset(
-    settings: Settings, raw: list[dg.AssetsDefinition]
+    settings: Settings, upstream: list[dg.AssetsDefinition]
 ) -> dg.AssetsDefinition:
-    """Gold tables, built by the Databricks job once every raw load succeeded."""
+    """Gold tables, built by the Databricks job once every raw load succeeded.
+
+    A raw load in another job, such as the FOMC texts, is only lineage: if it
+    fails, the gold tables still build from the rows loaded before.
+    """
 
     # multi_asset, because asset can't name its step.
     @dg.multi_asset(
@@ -206,7 +210,7 @@ def gold_asset(
         specs=[
             dg.AssetSpec(
                 ["gold", "fomc_media_stocks"],
-                deps=raw,
+                deps=upstream,
                 group_name="gold",
                 kinds={"databricks"},
                 freshness_policy=FRESHNESS,
@@ -246,8 +250,9 @@ def build_definitions(settings: Settings) -> dg.Definitions:
     )
     destination = databricks_destination(settings)
     raw = build_assets(settings, destination)
+    texts = text_assets(settings, destination)
     return dg.Definitions(
-        assets=[*raw, gold_asset(settings, raw), text_assets(settings, destination)],
+        assets=[*raw, texts, gold_asset(settings, [*raw, texts])],
         asset_checks=[prices_current_check(settings, destination)],
         jobs=[load_and_build_job, load_texts_job],
         schedules=[
