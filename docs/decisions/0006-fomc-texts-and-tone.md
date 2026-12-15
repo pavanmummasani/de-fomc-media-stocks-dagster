@@ -33,3 +33,8 @@ The labelled data is for non-commercial use, so it is downloaded for each
 test and never stored here. It is also public, so an LLM may have seen it in
 training and look better than it is. No table holds scores until the method is
 chosen.
+
+**Update 2026-12-15:** scoring is a transform, so each platform computes it
+itself. The word rules and their test moved to the Databricks repo (its decision
+record 0007, macro F1 0.585), and the Snowflake build gets its own copy. This repo
+only loads the texts. Claude stays an option for later.

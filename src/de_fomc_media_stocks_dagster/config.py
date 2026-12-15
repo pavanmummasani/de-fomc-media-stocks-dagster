@@ -135,7 +135,7 @@ class Settings(BaseSettings):
     databricks_http_path: str | None = None
     databricks_token: SecretStr | None = None
     databricks_catalog: str = "workspace"
-    databricks_job_name: str = "fomc_media_stocks_transform_prices_and_rates"
+    databricks_job_name: str = "fomc_media_stocks_transform_prices_rates_and_tone"
 
     @model_validator(mode="after")
     def _unique_symbols(self) -> Self:

@@ -22,6 +22,7 @@ flowchart LR
     job -->|starts| pipeline[Databricks job]
     fred --> pipeline
     tiingo --> pipeline
+    fomc --> pipeline
     pipeline --> gold[(silver and gold tables)]
     Fed[federalreserve.gov] --> texts[FOMC texts, own job]
     texts --> fomc[(dev_raw_fomc.documents)]
@@ -66,17 +67,9 @@ site never stops the prices.
 
 ## Tone of the FOMC texts
 
-`tone.py` labels a sentence hawkish, neutral or dovish with word rules, such as
-"inflation" near "rising". `uv run poe compare-tone` measures the rules on 496
-sentences that researchers labelled by hand:
-
-| Method | Right | Macro F1 (1.0 is perfect) |
-| ------ | ----- | ------------------------- |
-| Always neutral | 50% | 0.22 |
-| Word rules | 61% | 0.58 |
-
-Nothing uses the labels yet. Decision record
-[0006](docs/decisions/0006-fomc-texts-and-tone.md) says what comes next.
+The Databricks job scores the tone of each text with word rules, which live in
+the Databricks repo with their test on sentences labelled by researchers. See
+decision record [0006](docs/decisions/0006-fomc-texts-and-tone.md).
 
 ## Repository setup (once, on GitHub)
 
@@ -94,7 +87,7 @@ Under **Settings**:
 | ----------- | ------------ |
 | One ticker or rate series | Its source loads nothing and the Databricks job does not start. Gold keeps its last data; the next run catches up |
 | `prices_are_current` | Only the check turns red. The Databricks job still runs, because one old ticker should not stop the others |
-| The Fed's site, or its page layout changed | Only the text job fails and loads nothing. Prices and gold are not affected |
+| The Fed's site, or its page layout changed | Only the text job fails and loads nothing. Prices still load, and gold uses the texts loaded before |
 | The Databricks job | The gold asset fails with the run's message and a link. Dagster does not start it again, because the pipeline has its own retries |
 | The Databricks job takes over 20 minutes, Dagster loses the connection, or you stop the Dagster run | Dagster cancels the Databricks run |
 
@@ -107,7 +100,6 @@ no requests to FRED or Tiingo.
 | --------------------- | ------------------------------------------ |
 | `uv run poe dev`      | Dagster UI and scheduler                   |
 | `uv run poe check`    | Everything CI runs, in order               |
-| `uv run poe compare-tone` | Measures the word rules for tone (downloads the test sentences) |
 | `uv run poe lint`     | Pre-commit hooks on all files              |
 | `uv run poe types`    | mypy strict                                |
 | `uv run poe test`     | pytest with coverage (fails under 80%), skips integration tests |
@@ -135,7 +127,6 @@ src/de_fomc_media_stocks_dagster/
   definitions.py     Dagster assets, job, schedule and freshness policy
   databricks_job.py  finds, starts and waits for the Databricks job
   sources/           dlt sources: fred.py, tiingo.py, fomc.py
-  tone.py            word rules for tone, and how well they work
   errors.py          ProjectError base class and subclasses
   logging_setup.py   configure_logging() for entry points
 tests/               pytest
@@ -184,9 +175,8 @@ uvx copier update --defaults
 This product uses the FRED® API but is not endorsed or certified by the
 Federal Reserve Bank of St. Louis. Prices come from
 [Tiingo](https://www.tiingo.com), FOMC statements and minutes from
-[federalreserve.gov](https://www.federalreserve.gov). The tone test uses sentences
-from [Trillion Dollar Words](https://aclanthology.org/2023.acl-long.368) by Shah,
-Paturi and Chava (2023), licensed CC BY-NC 4.0. No downloaded data is stored in this repo.
+[federalreserve.gov](https://www.federalreserve.gov). No downloaded data is stored
+in this repo.
 
 ## Licence
 
